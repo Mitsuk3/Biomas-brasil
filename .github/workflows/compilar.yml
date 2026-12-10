@@ -1,0 +1,26 @@
+name: Compilar Amazonia V2
+on:
+  push:
+    paths:
+      - 'amazonia-v2-github.zip'
+  workflow_dispatch:
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Extrair codigo-fonte
+        run: |
+          unzip -q amazonia-v2-github.zip -d projeto
+      - name: Compilar Forge 1.15.2
+        working-directory: projeto
+        run: sh gradlew build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amazonia-jar
+          path: projeto/build/libs/*.jar
+          if-no-files-found: error
