@@ -2,7 +2,9 @@ name: Compilar Amazonia V2
 on:
   push:
     paths:
-      - '**.zip'
+      - '**/*.zip'
+      - '*.zip'
+      - '.github/workflows/compilar.yml'
       - 'src/**'
       - 'build.gradle'
   workflow_dispatch:
