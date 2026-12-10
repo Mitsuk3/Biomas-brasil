@@ -1,48 +1,61 @@
-name: Compilar Amazonia V2
+name: Compilar Amazonia Forge 1.15.2
 on:
   push:
     paths:
-      - '**/*.zip'
-      - '*.zip'
-      - '.github/workflows/compilar.yml'
-      - 'src/**'
-      - 'build.gradle'
+      - 'amazonia-mod.zip'
+      - 'amazonia-codigo-fonte-v2.zip'
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   jar:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: Localizar codigo-fonte
-        id: fonte
-        shell: bash
-        run: |
-          if [ -f build.gradle ] && [ -f gradlew ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          zip=$(find . -maxdepth 2 -type f -iname 'amazonia*.zip' -print -quit)
-          if [ -z "$zip" ]; then
-            echo "::error::Envie amazonia-v2-github.zip para a raiz do repositorio antes de compilar."
-            exit 1
-          fi
-          unzip -tq "$zip"
-          unzip -q "$zip" -d projeto
-          gradle=$(find projeto -name gradlew -type f -print -quit)
-          if [ -z "$gradle" ]; then
-            echo "::error::O ZIP nao contem o Gradle Wrapper."
-            exit 1
-          fi
-          echo "dir=$(dirname "$gradle")" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '8'
+      - name: Extrair fonte
+        id: fonte
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f amazonia-mod.zip ]; then
+            zip=amazonia-mod.zip
+            artifact=amazonia-mod-jar
+          elif [ -f amazonia-codigo-fonte-v2.zip ]; then
+            zip=amazonia-codigo-fonte-v2.zip
+            artifact=amazonia-v2-jar
+          else
+            echo "::error::Envie amazonia-mod.zip para a raiz do repositorio."
+            exit 1
+          fi
+          sha256sum "$zip"
+          unzip -tq "$zip"
+          unzip -q "$zip" -d projeto
+          build=$(find projeto -name build.gradle -type f -print -quit)
+          test -n "$build"
+          echo "dir=$(dirname "$build")" >> "$GITHUB_OUTPUT"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
       - name: Compilar Forge 1.15.2
         working-directory: ${{ steps.fonte.outputs.dir }}
-        run: sh gradlew build --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f gradlew ]; then
+            sh gradlew build --no-daemon --stacktrace
+          else
+            dist="$RUNNER_TEMP/gradle-4.10.3-bin.zip"
+            curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-4.10.3-bin.zip -o "$dist"
+            expected=$(curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-4.10.3-bin.zip.sha256)
+            printf '%s  %s\n' "$expected" "$dist" | sha256sum -c -
+            unzip -q "$dist" -d "$RUNNER_TEMP"
+            "$RUNNER_TEMP/gradle-4.10.3/bin/gradle" build --no-daemon --stacktrace
+          fi
+          ls -lh build/libs/
       - uses: actions/upload-artifact@v4
         with:
-          name: amazonia-jar
+          name: ${{ steps.fonte.outputs.artifact }}
           path: ${{ steps.fonte.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
